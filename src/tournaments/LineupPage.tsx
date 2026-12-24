@@ -11,7 +11,7 @@ import { fullName } from '../players/model'
 import { usePlayers } from '../players/store'
 import { GameEditor } from './GameEditor'
 import { GameName } from './GameName'
-import { ChipBody, PlayerChip, ZoneBox, collision, useDragSensors } from './dnd'
+import { ChipBody, PlayerChip, ZoneBox, autoScroll, collision, useDragSensors } from './dnd'
 import {
   GAME_SUBS,
   PERIODS,
@@ -318,7 +318,7 @@ function GameLineup() {
             </div>
           )}
 
-          <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+          <DndContext sensors={sensors} collisionDetection={collision} autoScroll={autoScroll} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
             <div className="lineup-layout" inert={!canCoach}>
               <div className="zones">
                 {SLOTS.map((slot) => (

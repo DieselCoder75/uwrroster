@@ -24,7 +24,7 @@ import {
   type CampPool,
   type Side,
 } from './camp'
-import { ChipBody, PlayerChip, ZoneBox, collision, useDragSensors } from './dnd'
+import { ChipBody, PlayerChip, ZoneBox, autoScroll, collision, useDragSensors } from './dnd'
 import { tournamentNumber, type Tournament } from './model'
 import { savePools } from './store'
 import { TournamentEditor } from './TournamentEditor'
@@ -246,7 +246,7 @@ export function CampPage({ tour, players }: { tour: Tournament; players: Player[
             </div>
           )}
 
-          <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+          <DndContext sensors={sensors} collisionDetection={collision} autoScroll={autoScroll} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
             <div className="pools" inert={!canCoach}>
               {pools.map((pool, i) => {
                 const balance = { blue: sideBalance(pool.blue, byId), white: sideBalance(pool.white, byId) }

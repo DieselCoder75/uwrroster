@@ -8,7 +8,7 @@ import { SearchBox } from '../components/SearchBox'
 import { useI18n } from '../i18n'
 import { POSITIONS, fullName, matchesSearch, type Player } from '../players/model'
 import { usePlayers } from '../players/store'
-import { ChipBody, PlayerChip, ZoneBox, collision, useDragSensors } from './dnd'
+import { ChipBody, PlayerChip, ZoneBox, autoScroll, collision, useDragSensors } from './dnd'
 import { NumbersEditor } from './NumbersEditor'
 import { squadNumberClashes, tournamentNumber } from './model'
 import { saveSquad, useTournament } from './store'
@@ -194,7 +194,7 @@ export function SquadPage() {
         </div>
       )}
 
-      <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+      <DndContext sensors={sensors} collisionDetection={collision} autoScroll={autoScroll} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
         <div className="squad-layout" inert={!canCoach}>
           <ZoneBox
             zone={SQUAD}
