@@ -23,6 +23,12 @@ export const collision: CollisionDetection = (args) => {
   return hits.length > 0 ? hits : rectIntersection(args)
 }
 
+// The page scrolls when a dragged player nears the top or bottom edge of the screen. By default it starts
+// 20% from the edge and races at up to 2000 px/s, which on a phone throws the player past the position
+// it was aimed at (e.g. Goal keepers -> Defenders landed in Attackers). A thin edge band and a calm speed
+// let a coach drop into the position under the finger and still reach positions further down the page.
+export const autoScroll = { threshold: { x: 0, y: 0.1 }, acceleration: 3 }
+
 export function useDragSensors() {
   return useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
