@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Player } from '../src/players/model'
 import {
   editorName,
+  eventPlayer,
+  withEventPosition,
   emptyLineup,
   findVersion,
   fitIssue,
@@ -182,6 +184,30 @@ describe('tournament numbers', () => {
     expect(tournamentNumber(tour, players[0])).toBe(30)
     expect(tournamentNumber(tour, players[1])).toBe(3)
     expect(squadNumberClashes(tour, players).size).toBe(0)
+  })
+})
+
+describe('event positions', () => {
+  const kira = player('kira', { mainPosition: 'ATT', otherPositions: ['GK', 'DEF'] })
+  const heli = player('heli', { mainPosition: 'DEF', otherPositions: [] })
+
+  it('plays a player in another position in this event only', () => {
+    const p = eventPlayer({ positions: { heli: 'ATT' } }, heli)
+    expect(p.mainPosition).toBe('ATT')
+    // Their usual position stays playable.
+    expect(p.otherPositions).toEqual(['DEF'])
+    expect(heli.mainPosition).toBe('DEF')
+  })
+
+  it('keeps players without an event position as they are', () => {
+    expect(eventPlayer({ positions: {} }, kira)).toBe(kira)
+  })
+
+  it('drops the entry when a player moves back to their usual position', () => {
+    const moved = withEventPosition({}, kira, 'DEF')
+    expect(moved).toEqual({ kira: 'DEF' })
+    expect(eventPlayer({ positions: moved }, kira).otherPositions).toEqual(['GK', 'ATT'])
+    expect(withEventPosition(moved, kira, 'ATT')).toEqual({})
   })
 })
 

@@ -1,4 +1,4 @@
-import { duplicateNumbers, playablePositions, type Player, type Position } from '../players/model'
+import { POSITIONS, duplicateNumbers, playablePositions, type Player, type Position } from '../players/model'
 import type { CampPool } from './camp'
 
 /** Default squad: 12 in the game (4 per position) and 3 substitutes. Special tournaments allow more. */
@@ -28,6 +28,8 @@ export type Tournament = {
   squad: string[]
   /** Shirt numbers used in this tournament when they differ from the player's usual number. */
   numbers: Record<string, number>
+  /** Main positions used in this event only, when a coach moves a player to another position on the squad page. */
+  positions: Record<string, Position>
   /** Camps only: the pools, each split into two sides. */
   pools: CampPool[]
 }
@@ -124,6 +126,25 @@ export function gameTitle(game: Pick<Game, 'opponent' | 'cap'>, ours = OUR_TEAM)
 
 export function tournamentNumber(tour: Pick<Tournament, 'numbers'>, player: Pick<Player, 'id' | 'number'>): number | null {
   return tour.numbers[player.id] ?? player.number
+}
+
+/**
+ * The player as they play in this event: a coach can move them to another main position for the event only.
+ * Their usual main position stays playable, so they can still be picked there.
+ */
+export function eventPlayer<P extends Pick<Player, 'id' | 'mainPosition' | 'otherPositions'>>(tour: Pick<Tournament, 'positions'>, player: P): P {
+  const pos = tour.positions[player.id]
+  if (!pos || pos === player.mainPosition) return player
+  const others = POSITIONS.filter((x) => x !== pos && (x === player.mainPosition || player.otherPositions.includes(x)))
+  return { ...player, mainPosition: pos, otherPositions: others }
+}
+
+/** Event positions after moving a player to `pos`; moving them back to their usual position drops the entry. */
+export function withEventPosition(positions: Record<string, Position>, player: Pick<Player, 'id' | 'mainPosition'>, pos: Position): Record<string, Position> {
+  const next = { ...positions }
+  if (pos === player.mainPosition) delete next[player.id]
+  else next[player.id] = pos
+  return next
 }
 
 /** Numbers worn by more than one squad player in this tournament. */

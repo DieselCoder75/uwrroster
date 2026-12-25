@@ -1,4 +1,4 @@
-import { DndContext, DragOverlay, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
+import { DndContext, DragOverlay, useDroppable, type CollisionDetection, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { PageHero } from '../components/PageHero'
@@ -6,17 +6,52 @@ import { ViewOnly } from '../components/ViewOnly'
 import { SaveStatus } from '../components/SaveStatus'
 import { SearchBox } from '../components/SearchBox'
 import { useI18n } from '../i18n'
-import { POSITIONS, fullName, matchesSearch, type Player } from '../players/model'
+import { POSITIONS, fullName, matchesSearch, type Player, type Position } from '../players/model'
 import { usePlayers } from '../players/store'
 import { ChipBody, PlayerChip, ZoneBox, autoScroll, collision, useDragSensors } from './dnd'
 import { NumbersEditor } from './NumbersEditor'
-import { squadNumberClashes, tournamentNumber } from './model'
-import { saveSquad, useTournament } from './store'
+import { eventPlayer, squadNumberClashes, tournamentNumber, withEventPosition } from './model'
+import { saveSquad, saveSquadAndPositions, savePositions, useTournament } from './store'
 import { useTeam } from '../teams/TeamProvider'
 
 const SQUAD = 'SQUAD'
 const POOL = 'POOL'
-type Zone = typeof SQUAD | typeof POOL
+/** A position group inside the squad, e.g. SQUAD:DEF. Dropping there moves the player to that position for this event. */
+type GroupZone = `${typeof SQUAD}:${Position}`
+type Zone = typeof SQUAD | typeof POOL | GroupZone
+
+const groupZone = (pos: Position): GroupZone => `${SQUAD}:${pos}`
+const groupPosition = (zone: string): Position | null => {
+  const pos = zone.startsWith(`${SQUAD}:`) ? zone.slice(SQUAD.length + 1) : ''
+  return (POSITIONS as readonly string[]).includes(pos) ? (pos as Position) : null
+}
+
+// A position group sits inside the squad area, so the finger is over both: the group wins.
+const squadCollision: CollisionDetection = (args) => {
+  const hits = collision(args)
+  const groups = hits.filter((h) => groupPosition(String(h.id)))
+  return groups.length > 0 ? groups : hits
+}
+
+function GroupDrop({ pos, armed, onTap, children }: { pos: Position; armed: boolean; onTap: () => void; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: groupZone(pos) })
+  return (
+    <div
+      ref={setNodeRef}
+      className={`zone-group group-drop pos-${pos} ${isOver ? 'is-over' : ''} ${armed ? 'armed' : ''}`}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('.chip-player, input, button')) return
+        // Handled here so the squad area around the group doesn't also take the tap.
+        if (armed) {
+          e.stopPropagation()
+          onTap()
+        }
+      }}
+    >
+      {children}
+    </div>
+  )
+}
 
 /** Pick the tournament squad from the player pool. Game lineups are then picked from this squad. */
 export function SquadPage() {
@@ -53,7 +88,9 @@ export function SquadPage() {
 
   // Show the number each player wears in this tournament.
   const poolPlayers = players.players
-  const all = poolPlayers.map((p) => ({ ...p, number: tournamentNumber(tour, p) }))
+  // Show the position each player plays in this event, which a coach can change by dragging between groups.
+  const all = poolPlayers.map((p) => ({ ...eventPlayer(tour, p), number: tournamentNumber(tour, p) }))
+  const usual = new Map(poolPlayers.map((p) => [p.id, p]))
   const byId = new Map(all.map((p) => [p.id, p]))
   const inSquad = new Set(tour.squad)
   const squad = all.filter((p) => inSquad.has(p.id))
@@ -62,6 +99,7 @@ export function SquadPage() {
   const poolShown = pool.filter((p) => matchesSearch(p, query))
   const clashes = squadNumberClashes(tour, poolPlayers)
   const numbers = tour.numbers
+  const eventPositions = tour.positions
   const camp = tour.kind === 'camp'
 
   async function persist(ids: Set<string>) {
@@ -81,12 +119,43 @@ export function SquadPage() {
     }
   }
 
+  async function write(save: () => Promise<void>) {
+    setPending((n) => n + 1)
+    setError(null)
+    try {
+      await save()
+    } catch (e) {
+      setError(t('app.error', { message: (e as Error).message }))
+    } finally {
+      setPending((n) => n - 1)
+    }
+  }
+
+  const ordered = (ids: Set<string>) => poolPlayers.filter((p) => ids.has(p.id)).map((p) => p.id)
+
   function place(playerId: string, zone: Zone) {
+    const pos = groupPosition(zone)
+    if (pos) return placeAt(playerId, pos)
     if (inSquad.has(playerId) === (zone === SQUAD)) return
     const next = new Set(inSquad)
-    if (zone === SQUAD) next.add(playerId)
-    else next.delete(playerId)
+    if (zone === SQUAD) return void persist(next.add(playerId))
+    next.delete(playerId)
+    // A player taken out of the squad goes back to their usual position.
+    if (playerId in eventPositions) {
+      const { [playerId]: _gone, ...positions } = eventPositions
+      return void write(() => saveSquadAndPositions(teamId, tid, ordered(next), positions))
+    }
     void persist(next)
+  }
+
+  /** Into the squad if needed, playing `pos` in this event; the player's usual position in the pool stays as it is. */
+  function placeAt(playerId: string, pos: Position) {
+    const p = usual.get(playerId)
+    if (!p) return
+    const positions = withEventPosition(eventPositions, p, pos)
+    if (!inSquad.has(playerId)) return void write(() => saveSquadAndPositions(teamId, tid, ordered(new Set(inSquad).add(playerId)), positions))
+    if ((eventPositions[playerId] ?? p.mainPosition) === pos) return
+    void write(() => savePositions(teamId, tid, positions))
   }
 
   function onZoneTap(zone: Zone) {
@@ -121,6 +190,23 @@ export function SquadPage() {
         }}
       />
     )
+  }
+
+  // The squad shows every position group, empty ones too, so a player can be dropped into any position.
+  function squadGroups() {
+    return POSITIONS.map((pos) => {
+      const group = squad.filter((p) => p.mainPosition === pos)
+      const armedHere = selected !== null && (byId.get(selected)?.mainPosition !== pos || !inSquad.has(selected))
+      return (
+        <GroupDrop key={pos} pos={pos} armed={armedHere} onTap={() => onZoneTap(groupZone(pos))}>
+          <h3 className={`group-title pos-${pos}`}>
+            {t(`slot.${pos}`)} <span className="muted">{group.length}</span>
+          </h3>
+          {group.map(chip)}
+          {group.length === 0 && <span className="group-empty">{dragging || selected ? t('lineup.dropHere') : t('squad.groupEmpty')}</span>}
+        </GroupDrop>
+      )
+    })
   }
 
   function grouped(list: Player[]) {
@@ -194,7 +280,7 @@ export function SquadPage() {
         </div>
       )}
 
-      <DndContext sensors={sensors} collisionDetection={collision} autoScroll={autoScroll} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+      <DndContext sensors={sensors} collisionDetection={squadCollision} autoScroll={autoScroll} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
         <div className="squad-layout" inert={!canCoach}>
           <ZoneBox
             zone={SQUAD}
@@ -205,7 +291,7 @@ export function SquadPage() {
             onTap={() => onZoneTap(SQUAD)}
           >
             {squad.length === 0 && <p className="muted small">{t('squad.emptyDrop')}</p>}
-            {grouped(squad)}
+            {squadGroups()}
           </ZoneBox>
 
           <ZoneBox zone={POOL} title={t('squad.pool')} count={pool.length} armed={selectedInSquad} onTap={() => onZoneTap(POOL)}>
@@ -219,7 +305,7 @@ export function SquadPage() {
       </DndContext>
 
       {editingNumbers && (
-        <NumbersEditor tournamentId={tid} squad={tour.squad} numbers={tour.numbers} players={players.players} onClose={() => setEditingNumbers(false)} />
+        <NumbersEditor tournamentId={tid} squad={tour.squad} numbers={tour.numbers} positions={tour.positions} players={players.players} onClose={() => setEditingNumbers(false)} />
       )}
     </div>
   )

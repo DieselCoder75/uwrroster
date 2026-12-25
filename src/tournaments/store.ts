@@ -32,6 +32,7 @@ import {
   type Tournament,
   type TournamentInput,
 } from './model'
+import { POSITIONS, type Position } from '../players/model'
 import { DEFAULT_POOLS, emptyPool, type CampPool } from './camp'
 
 const tournamentsCol = (teamId: string) => collection(db, 'teams', teamId, 'tournaments')
@@ -52,6 +53,7 @@ function tournamentFromDoc(id: string, d: Record<string, unknown>): Tournament {
     squadSize: typeof d.squadSize === 'number' ? d.squadSize : DEFAULT_SQUAD_SIZE,
     squad: ids(d.squad),
     numbers: numberMap(d.numbers),
+    positions: positionMap(d.positions),
     pools: poolsFrom(d.pools, kind),
   }
 }
@@ -65,6 +67,12 @@ function poolsFrom(v: unknown, kind: string): CampPool[] {
   // A camp always has at least one pool to split players into.
   if (kind === 'camp' && list.length === 0) return Array.from({ length: DEFAULT_POOLS }, (_, i) => emptyPool(`p${i + 1}`))
   return list
+}
+
+function positionMap(v: unknown): Record<string, Position> {
+  const out: Record<string, Position> = {}
+  for (const [k, p] of Object.entries((v ?? {}) as Record<string, unknown>)) if ((POSITIONS as readonly unknown[]).includes(p)) out[k] = p as Position
+  return out
 }
 
 function numberMap(v: unknown): Record<string, number> {
@@ -197,7 +205,7 @@ export function saveTournament(teamId: string, id: string | null, input: Tournam
   if (id) {
     // The squad and its numbers are saved on the squad page; leaving them out here means an edit made in the
     // tournament dialog never puts back an older squad that another coach (or tab) has changed meanwhile.
-    const { squad: _squad, numbers: _numbers, ...details } = data
+    const { squad: _squad, numbers: _numbers, positions: _positions, ...details } = data
     return { id, saved: setDoc(doc(tournamentsCol(teamId), id), details, { merge: true }) }
   }
   const ref = doc(tournamentsCol(teamId))
@@ -206,6 +214,15 @@ export function saveTournament(teamId: string, id: string | null, input: Tournam
 
 export function saveSquad(teamId: string, tid: string, squad: string[], numbers: Record<string, number>): Promise<void> {
   return updateDoc(doc(tournamentsCol(teamId), tid), { squad, numbers, updatedAt: serverTimestamp() })
+}
+
+export function savePositions(teamId: string, tid: string, positions: Record<string, Position>): Promise<void> {
+  return updateDoc(doc(tournamentsCol(teamId), tid), { positions, updatedAt: serverTimestamp() })
+}
+
+/** Squad and event positions in one write, when a player comes from the pool straight into a position. */
+export function saveSquadAndPositions(teamId: string, tid: string, squad: string[], positions: Record<string, Position>): Promise<void> {
+  return updateDoc(doc(tournamentsCol(teamId), tid), { squad, positions, updatedAt: serverTimestamp() })
 }
 
 export function savePools(teamId: string, tid: string, pools: CampPool[]): Promise<void> {

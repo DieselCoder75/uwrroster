@@ -29,6 +29,7 @@ import {
   substitutionsIn,
   summarize,
   tournamentLoad,
+  eventPlayer,
   tournamentNumber,
   type Lineup,
   type Period,
@@ -87,7 +88,7 @@ function GameLineup() {
   }
 
   // Show the number each player wears in this tournament.
-  const byId = new Map(players.players.map((p) => [p.id, { ...p, number: tournamentNumber(tour, p) }]))
+  const byId = new Map(players.players.map((p) => [p.id, { ...eventPlayer(tour, p), number: tournamentNumber(tour, p) }]))
   const squad = tour.squad.filter((id) => byId.has(id))
   // The version open here; any version can be edited, the one in use counts elsewhere.
   const version = findVersion(game, params.get('v'))
