@@ -54,6 +54,7 @@ export function TournamentEditor({ tournament, defaultKind = 'tournament', onClo
         squadSize: camp ? (tournament?.squadSize ?? CAMP_SIZE) : size,
         squad: tournament?.squad ?? [],
         numbers: tournament?.numbers ?? {},
+        positions: tournament?.positions ?? {},
         // Games stay stored if a tournament is switched to a camp, and the pools if it is switched back.
         pools: camp ? resizePools(tournament?.pools ?? [], pools) : (tournament?.pools ?? []),
       })

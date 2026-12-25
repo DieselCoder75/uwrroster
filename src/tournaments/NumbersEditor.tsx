@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Sheet } from '../components/Sheet'
 import { useI18n } from '../i18n'
-import { POSITIONS, duplicateNumbers, fullName, type Player } from '../players/model'
+import { POSITIONS, duplicateNumbers, fullName, type Player, type Position } from '../players/model'
 import { whenSaved } from '../lib/online'
+import { eventPlayer } from './model'
 import { saveSquad } from './store'
 import { useTeam } from '../teams/TeamProvider'
 
@@ -11,14 +12,16 @@ type Props = {
   squad: string[]
   numbers: Record<string, number>
   players: Player[]
+  /** Positions used in this event only. */
+  positions: Record<string, Position>
   onClose: () => void
 }
 
 /** Edit the numbers squad players wear in this tournament only. */
-export function NumbersEditor({ tournamentId, squad, numbers, players, onClose }: Props) {
+export function NumbersEditor({ tournamentId, squad, numbers, positions, players, onClose }: Props) {
   const { t } = useI18n()
   const { teamId } = useTeam()
-  const picked = players.filter((p) => squad.includes(p.id))
+  const picked = players.filter((p) => squad.includes(p.id)).map((p) => eventPlayer({ positions }, p))
   // Number text per player as typed; only differences from the pool number are saved.
   const [numberText, setNumberText] = useState<Record<string, string>>(() =>
     Object.fromEntries(picked.map((p) => [p.id, String(numbers[p.id] ?? p.number ?? '')])),

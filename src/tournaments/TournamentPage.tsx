@@ -11,7 +11,7 @@ import { GameEditor } from './GameEditor'
 import { GameName } from './GameName'
 import { LoadTable } from './LoadTable'
 import { TournamentEditor } from './TournamentEditor'
-import { findVersion, gameLineups, squadNumberClashes, summarize, tournamentNumber, versionLabel, type Game } from './model'
+import { eventPlayer, findVersion, gameLineups, squadNumberClashes, summarize, tournamentNumber, versionLabel, type Game } from './model'
 import { useGames, useTournament } from './store'
 import { useTeam } from '../teams/TeamProvider'
 
@@ -47,7 +47,7 @@ export function TournamentPage() {
   if (tour.kind === 'camp') return <CampPage tour={tour} players={players.players} />
 
   const inSquad = new Set(tour.squad)
-  const squadPlayers = players.players.filter((p) => inSquad.has(p.id))
+  const squadPlayers = players.players.filter((p) => inSquad.has(p.id)).map((p) => eventPlayer(tour, p))
   // Squad ids of players still in the pool: a deleted player isn't counted in the squad or the lineups.
   const squad = squadPlayers.map((p) => p.id)
   const clashes = squadNumberClashes(tour, players.players)

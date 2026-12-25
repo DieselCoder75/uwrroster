@@ -2,14 +2,14 @@ import { useI18n } from '../i18n'
 import { formatDay } from '../lib/dates'
 import { POSITIONS, fullName, type Player } from '../players/model'
 import { useTeam } from '../teams/TeamProvider'
-import { OUR_TEAM, gameTitle, plannedPeriods, tournamentLoad, tournamentNumber, type Game, type Slot, type Tournament } from './model'
+import { OUR_TEAM, gameTitle, plannedPeriods, eventPlayer, tournamentLoad, tournamentNumber, type Game, type Slot, type Tournament } from './model'
 
 /** Periods each squad player plays in each game, so the coach can share the load evenly. */
 export function LoadTable({ tour, games, players }: { tour: Tournament; games: Game[]; players: Player[] }) {
   const { t, lang } = useI18n()
   const { team } = useTeam()
   const inSquad = new Set(tour.squad)
-  const squad = players.filter((p) => inSquad.has(p.id))
+  const squad = players.filter((p) => inSquad.has(p.id)).map((p) => eventPlayer(tour, p))
   // Deleted players are left out, as on the rest of the page.
   const squadIds = squad.map((p) => p.id)
   const load = tournamentLoad(games, squadIds)

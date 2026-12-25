@@ -1766,6 +1766,35 @@ ul.tiles {
   margin-top: 6px;
 }
 
+/* Squad page: each position group takes drops, to move a player to that position for the event. */
+.group-drop {
+  margin: 0 -6px;
+  padding: 6px;
+  border-radius: var(--radius);
+  transition: box-shadow 0.15s;
+}
+
+.group-drop.armed {
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 40%, transparent);
+}
+
+.group-drop.is-over {
+  box-shadow:
+    inset 0 0 0 2px var(--primary),
+    0 0 24px rgba(41, 224, 255, 0.2);
+}
+
+.group-empty {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  font-size: 0.8rem;
+  color: var(--muted-2);
+  border: 1px dashed color-mix(in srgb, var(--pos, var(--muted)) 45%, transparent);
+  border-radius: var(--radius);
+}
+
 .zone {
   padding: 14px;
   border-top: 3px solid var(--pos, var(--border));

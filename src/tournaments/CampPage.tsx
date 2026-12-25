@@ -25,7 +25,7 @@ import {
   type Side,
 } from './camp'
 import { ChipBody, PlayerChip, ZoneBox, autoScroll, collision, useDragSensors } from './dnd'
-import { tournamentNumber, type Tournament } from './model'
+import { eventPlayer, tournamentNumber, type Tournament } from './model'
 import { savePools } from './store'
 import { TournamentEditor } from './TournamentEditor'
 import { useTeam } from '../teams/TeamProvider'
@@ -57,7 +57,7 @@ export function CampPage({ tour, players }: { tour: Tournament; players: Player[
 
   const tid = tour.id
   // Show the number each player wears in this camp.
-  const byId = new Map(players.map((p) => [p.id, { ...p, number: tournamentNumber(tour, p) }]))
+  const byId = new Map(players.map((p) => [p.id, { ...eventPlayer(tour, p), number: tournamentNumber(tour, p) }]))
   const squad = tour.squad.filter((id) => byId.has(id))
   const pools = prunePools(tour.pools, squad)
   const restOf = (pool: CampPool) => unplaced(pool, squad)
