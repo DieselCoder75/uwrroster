@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Player } from '../src/players/model'
 import {
   compareSelections,
+  visibleSquadVersions,
+  type SquadVersion,
   editorName,
   eventPlayer,
   withEventPosition,
@@ -385,5 +387,29 @@ describe('compareSelections', () => {
   it('treats an event position equal to the main position as the same', () => {
     const diff = compareSelections({ squad: ['b'], positions: { b: 'DEF' } }, { squad: ['b'], positions: {} }, pos)
     expect([...diff.same]).toEqual(['b'])
+  })
+})
+
+describe('visibleSquadVersions', () => {
+  const v = (id: string, email: string | null, ready = false): SquadVersion => ({
+    id, index: 1, name: '', squad: [], positions: {}, ready,
+    createdBy: email ? { email, name: '' } : null, createdAt: 0, updatedBy: null, updatedAt: 0,
+  })
+  const ids = (l: SquadVersion[]) => l.map((x) => x.id)
+
+  it("hides another coach's version until both are done", () => {
+    const tour = { activeSquadVersion: 'v1', squadVersions: [v('v1', null), v('j', 'janne@x.fi'), v('k', 'kira@x.fi', true)] }
+    expect(ids(visibleSquadVersions(tour, 'janne@x.fi').visible)).toEqual(['v1', 'j'])
+    expect(ids(visibleSquadVersions(tour, 'janne@x.fi').hidden)).toEqual(['k'])
+    // Kira is done but Janne is not: Janne's draft stays hidden from her too.
+    expect(ids(visibleSquadVersions(tour, 'kira@x.fi').visible)).toEqual(['v1', 'k'])
+    const bothDone = { ...tour, squadVersions: [v('v1', null), v('j', 'Janne@x.fi', true), v('k', 'kira@x.fi', true)] }
+    expect(ids(visibleSquadVersions(bothDone, 'janne@x.fi').visible)).toEqual(['v1', 'j', 'k'])
+    expect(ids(visibleSquadVersions(bothDone, 'kira@x.fi').visible)).toEqual(['v1', 'j', 'k'])
+  })
+
+  it('always shows the version in use', () => {
+    const tour = { activeSquadVersion: 'k', squadVersions: [v('j', 'janne@x.fi'), v('k', 'kira@x.fi')] }
+    expect(ids(visibleSquadVersions(tour, 'janne@x.fi').visible)).toEqual(['j', 'k'])
   })
 })

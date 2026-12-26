@@ -5,14 +5,15 @@ import { POSITIONS, type Player } from '../players/model'
 import { useTeam } from '../teams/TeamProvider'
 import { sortSide } from './camp'
 import { ChipBody } from './dnd'
-import { compareSelections, editorName, eventPlayer, findSquadVersion, tournamentNumber, versionLabel, type Editor, type SquadVersion, type Tournament } from './model'
+import { compareSelections, editorName, eventPlayer, findSquadVersion, ownsVersion, tournamentNumber, versionLabel, type Editor, type SquadVersion, type Tournament } from './model'
 import { createSquadVersion, deleteSquadVersion, saveSquadVersion, setActiveSquadVersion } from './store'
 import { VersionSheet } from './VersionBar'
 
 /** "#2 Kira's picks · Kira", so a coach finds their own version in the list. */
 function optionLabel(v: SquadVersion): string {
   const by = editorName(v.createdBy)
-  return by ? `${versionLabel(v)} · ${by}` : versionLabel(v)
+  const label = by ? `${versionLabel(v)} · ${by}` : versionLabel(v)
+  return v.ready ? `${label} ✓` : label
 }
 
 type BarProps = {
@@ -20,6 +21,9 @@ type BarProps = {
   tour: Tournament
   /** The version open on the page. */
   version: SquadVersion
+  /** The versions this coach may see, and other coaches' drafts kept from them for now. */
+  visible: SquadVersion[]
+  hidden: SquadVersion[]
   by: Editor | null
   /** Players in the pool; a version can still list a player deleted since, who isn't counted. */
   playerIds: Set<string>
@@ -29,13 +33,25 @@ type BarProps = {
 }
 
 /** Picks which selection version to look at and edit, and makes, renames, deletes, compares or puts versions in use. */
-export function SquadVersionBar({ tid, tour, version, by, playerIds, onOpen, onCompare, write }: BarProps) {
+export function SquadVersionBar({ tid, tour, version, visible, hidden, by, playerIds, onOpen, onCompare, write }: BarProps) {
   const { t, lang } = useI18n()
   const { teamId, canCoach } = useTeam()
   const [sheet, setSheet] = useState<'new' | 'rename' | null>(null)
   const active = findSquadVersion(tour, null)
   const inUse = version.id === active.id
-  const several = tour.squadVersions.length > 1
+  const several = visible.length > 1
+  const mine = canCoach && ownsVersion(version, by?.email ?? null)
+  // One line per coach whose version is still hidden: done and waiting for this coach, or still being made.
+  const waiting = [...new Map(hidden.map((v) => [v.createdBy?.email ?? '', v])).values()].map((v) => {
+    const theirs = hidden.filter((h) => h.createdBy?.email === v.createdBy?.email)
+    const done = theirs.some((h) => h.ready)
+    return { name: editorName(v.createdBy), done }
+  })
+
+  function setReady(ready: boolean) {
+    // A shared version nobody owns (e.g. from before versions) becomes the coach's own when they mark it done.
+    void write(() => saveSquadVersion(teamId, tid, tour, { ...version, ready, createdBy: version.createdBy ?? by }, by))
+  }
 
   const meta = [
     version.createdBy && t('version.created', { name: editorName(version.createdBy), when: formatStamp(version.createdAt, lang) }).trim(),
@@ -59,7 +75,7 @@ export function SquadVersionBar({ tid, tour, version, by, playerIds, onOpen, onC
         <label className="field grow">
           <span>{t('selection.title')}</span>
           <select value={version.id} onChange={(e) => onOpen(e.target.value)}>
-            {tour.squadVersions.map((v) => (
+            {visible.map((v) => (
               <option key={v.id} value={v.id}>
                 {optionLabel(v)} ({v.squad.filter((id) => playerIds.has(id)).length}){v.id === active.id ? ` · ${t('version.inUse')}` : ''}
               </option>
@@ -78,6 +94,28 @@ export function SquadVersionBar({ tid, tour, version, by, playerIds, onOpen, onC
       </div>
       {meta.length > 0 && <p className="muted small">{meta.join(' · ')}</p>}
       {!inUse && <p className="notice small">{t('selection.draft', { name: versionLabel(active) })}</p>}
+      {mine && (
+        <div className="ready-row">
+          {version.ready ? (
+            <>
+              <span className="status-pill ok">✓ {t('selection.ready')}</span>
+              <button className="btn btn-small" onClick={() => setReady(false)}>
+                {t('selection.unready')}
+              </button>
+            </>
+          ) : (
+            <button className="btn btn-small btn-primary" onClick={() => setReady(true)}>
+              ✓ {t('selection.markReady')}
+            </button>
+          )}
+          <span className="muted small">{t(version.ready ? 'selection.readyHelpDone' : 'selection.readyHelp')}</span>
+        </div>
+      )}
+      {waiting.map((w) => (
+        <p key={w.name} className="notice small waiting-notice">
+          {t(w.done ? 'selection.waitingDone' : 'selection.waitingDraft', { name: w.name })}
+        </p>
+      ))}
       <div className="version-actions">
         {canCoach && (
           <>
@@ -105,7 +143,7 @@ export function SquadVersionBar({ tid, tour, version, by, playerIds, onOpen, onC
       {sheet && (
         <VersionSheet
           mode={sheet}
-          versions={tour.squadVersions}
+          versions={visible}
           version={version}
           text={{ emptyBase: t('selection.emptyBase') }}
           onClose={() => setSheet(null)}

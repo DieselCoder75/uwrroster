@@ -83,6 +83,7 @@ function squadVersionsFrom(d: Record<string, unknown>, squad: string[], position
         name: str(x.name),
         squad: inUse ? squad : ids(x.squad),
         positions: inUse ? positions : positionMap(x.positions),
+        ready: x.ready === true,
         createdBy: editorFrom(x.createdBy),
         createdAt: millis(x.createdAt),
         updatedBy: editorFrom(x.updatedBy),
@@ -90,7 +91,7 @@ function squadVersionsFrom(d: Record<string, unknown>, squad: string[], position
       }
     })
   if (list.some((v) => v.id === active)) return list.sort((a, b) => a.index - b.index)
-  return [{ id: FIRST_VERSION, index: 1, name: '', squad, positions, createdBy: null, createdAt: 0, updatedBy: null, updatedAt: 0 }]
+  return [{ id: FIRST_VERSION, index: 1, name: '', squad, positions, ready: false, createdBy: null, createdAt: 0, updatedBy: null, updatedAt: 0 }]
 }
 
 function poolsFrom(v: unknown, kind: string): CampPool[] {
@@ -259,6 +260,7 @@ function squadVersionData(v: SquadVersion, by: Editor | null) {
     name: v.name.trim(),
     squad: v.squad,
     positions: v.positions,
+    ready: v.ready,
     createdBy: v.createdBy,
     createdAt: v.createdAt ? Timestamp.fromMillis(v.createdAt) : serverTimestamp(),
     updatedBy: by ?? v.updatedBy,
@@ -312,6 +314,7 @@ export function createSquadVersion(
     name,
     squad: base?.squad ?? [],
     positions: base?.positions ?? {},
+    ready: false,
     createdBy: by,
     createdAt: 0,
     updatedBy: null,

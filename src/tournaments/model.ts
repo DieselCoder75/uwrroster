@@ -65,10 +65,31 @@ export type SquadVersion = {
   name: string
   squad: string[]
   positions: Record<string, Position>
+  /** The coach has marked their picks done. Other coaches see the version only once it and one of their own are done. */
+  ready: boolean
   createdBy: Editor | null
   createdAt: number
   updatedBy: Editor | null
   updatedAt: number
+}
+
+const sameEmail = (a: Editor | null, email: string) => !!a && a.email.toLowerCase() === email.toLowerCase()
+
+/** The coach's own version: made by them, or a shared one nobody owns (e.g. from before versions). */
+export function ownsVersion(v: Pick<SquadVersion, 'createdBy'>, email: string | null): boolean {
+  return !!email && (!v.createdBy || sameEmail(v.createdBy, email))
+}
+
+/**
+ * Which selection versions this coach sees. Coaches make their picks blind: another coach's version stays hidden
+ * until both that version and one of this coach's own are marked done, so neither sees the other's picks first.
+ * The version in use and versions nobody owns are always shown. Without an email (view-only), done versions show.
+ */
+export function visibleSquadVersions(tour: Pick<Tournament, 'squadVersions' | 'activeSquadVersion'>, email: string | null): { visible: SquadVersion[]; hidden: SquadVersion[] } {
+  const own = (v: SquadVersion) => !!email && !!v.createdBy && sameEmail(v.createdBy, email)
+  const iAmDone = !email || tour.squadVersions.some((v) => own(v) && v.ready)
+  const shows = (v: SquadVersion) => v.id === tour.activeSquadVersion || !v.createdBy || own(v) || (v.ready && iAmDone)
+  return { visible: tour.squadVersions.filter(shows), hidden: tour.squadVersions.filter((v) => !shows(v)) }
 }
 
 /** The selection version with this id, or the one in use when there is none. */
