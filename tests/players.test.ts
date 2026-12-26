@@ -9,7 +9,7 @@ import {
   type Player,
   type PlayerInput,
 } from '../src/players/model'
-import { missingFromPool } from '../src/players/store'
+import { missingFromPool, withoutPlayer } from '../src/players/store'
 import { WEBSITE_ROSTER } from '../src/players/websiteRoster'
 
 const base: PlayerInput = {
@@ -83,5 +83,35 @@ describe('website roster import', () => {
     const missing = missingFromPool(WEBSITE_ROSTER, existing)
     expect(missing).toHaveLength(37)
     expect(missing.some((r) => r.lastName === 'Koskinen' && r.firstName === 'Heli')).toBe(false)
+  })
+})
+
+describe('withoutPlayer', () => {
+  it('takes a deleted player out of the squad, every selection version, positions, numbers and camp pools', () => {
+    const changes = withoutPlayer(
+      {
+        squad: ['a', 'x'],
+        positions: { x: 'GK', a: 'DEF' },
+        numbers: { x: 7 },
+        squadVersions: {
+          v1: { squad: ['a', 'x'], positions: { x: 'GK' } },
+          v2: { squad: ['x'], positions: {} },
+          v3: { squad: ['a'], positions: { a: 'ATT' } },
+        },
+        pools: [{ id: 'p1', name: '', blue: ['x', 'a'], white: [] }],
+      },
+      'x',
+    )!
+    expect(Object.keys(changes).sort()).toEqual(
+      ['numbers', 'pools', 'positions', 'squad', 'squadVersions.v1.positions', 'squadVersions.v1.squad', 'squadVersions.v2.squad'].sort(),
+    )
+    expect(changes.positions).toEqual({ a: 'DEF' })
+    expect(changes.numbers).toEqual({})
+    expect(changes['squadVersions.v1.positions']).toEqual({})
+    expect(changes.pools).toEqual([{ id: 'p1', name: '', blue: ['a'], white: [] }])
+  })
+
+  it('leaves events that never had the player alone', () => {
+    expect(withoutPlayer({ squad: ['a'], squadVersions: { v1: { squad: ['a'] } } }, 'x')).toBeNull()
   })
 })

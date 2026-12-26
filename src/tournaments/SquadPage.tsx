@@ -260,6 +260,7 @@ export function SquadPage() {
         tour={tour}
         version={version}
         by={by}
+        playerIds={new Set(usual.keys())}
         onOpen={(id) => openVersion({ v: id })}
         onCompare={() => openVersion({ vs: compareDefault })}
         write={write}

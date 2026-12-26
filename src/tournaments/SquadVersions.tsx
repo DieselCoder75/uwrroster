@@ -21,13 +21,15 @@ type BarProps = {
   /** The version open on the page. */
   version: SquadVersion
   by: Editor | null
+  /** Players in the pool; a version can still list a player deleted since, who isn't counted. */
+  playerIds: Set<string>
   onOpen: (versionId: string) => void
   onCompare: () => void
   write: (save: () => Promise<void>) => Promise<void>
 }
 
 /** Picks which selection version to look at and edit, and makes, renames, deletes, compares or puts versions in use. */
-export function SquadVersionBar({ tid, tour, version, by, onOpen, onCompare, write }: BarProps) {
+export function SquadVersionBar({ tid, tour, version, by, playerIds, onOpen, onCompare, write }: BarProps) {
   const { t, lang } = useI18n()
   const { teamId, canCoach } = useTeam()
   const [sheet, setSheet] = useState<'new' | 'rename' | null>(null)
@@ -59,7 +61,7 @@ export function SquadVersionBar({ tid, tour, version, by, onOpen, onCompare, wri
           <select value={version.id} onChange={(e) => onOpen(e.target.value)}>
             {tour.squadVersions.map((v) => (
               <option key={v.id} value={v.id}>
-                {optionLabel(v)} ({v.squad.length}){v.id === active.id ? ` · ${t('version.inUse')}` : ''}
+                {optionLabel(v)} ({v.squad.filter((id) => playerIds.has(id)).length}){v.id === active.id ? ` · ${t('version.inUse')}` : ''}
               </option>
             ))}
           </select>
