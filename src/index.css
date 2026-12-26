@@ -2189,6 +2189,143 @@ ul.tiles {
   flex-wrap: wrap;
 }
 
+/* Comparing two selection versions: columns side by side (also on phones), differences or shared picks lit up. */
+.compare-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.compare-pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  gap: 8px;
+}
+
+.compare-pick select {
+  min-width: 0;
+  width: 100%;
+}
+
+.compare-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.compare-tools .segmented {
+  flex: 1 1 260px;
+}
+
+.compare-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.cmp-count {
+  padding: 2px 8px;
+  font-weight: 700;
+  border: 1px solid currentColor;
+}
+
+.cmp-count.cmp-same {
+  color: #5fe3a1;
+}
+
+.cmp-count.cmp-moved {
+  color: var(--primary);
+}
+
+.cmp-count.cmp-only {
+  color: var(--tournament);
+}
+
+.compare-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: start;
+}
+
+.compare-col {
+  min-width: 0;
+  padding: 8px;
+}
+
+.compare-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.compare-head h2 {
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.compare-by {
+  margin: 0 0 6px;
+}
+
+.compare-item {
+  position: relative;
+  transition: opacity 0.15s;
+}
+
+.compare-item.dim {
+  opacity: 0.4;
+}
+
+.compare-item.lit .chip-body {
+  box-shadow: inset 0 0 0 2px var(--lit);
+  background: color-mix(in srgb, var(--lit) 16%, var(--surface));
+}
+
+.compare-item.lit-same {
+  --lit: #5fe3a1;
+}
+
+.compare-item.lit-diff.cmp-only {
+  --lit: var(--tournament);
+}
+
+.compare-item.lit-diff.cmp-moved {
+  --lit: var(--primary);
+}
+
+.compare-item.lit {
+  margin-top: 6px;
+}
+
+/* Sits on the chip's top edge, clear of the name. */
+.cmp-mark {
+  position: absolute;
+  top: -7px;
+  right: 4px;
+  padding: 0 4px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--primary-text);
+  background: var(--lit, var(--muted-2));
+  pointer-events: none;
+}
+
+@media (min-width: 900px) {
+  .compare-cols {
+    gap: 16px;
+  }
+
+  .compare-col {
+    padding: 12px;
+  }
+}
+
 /* Camps: players split into pools, and each pool into two sides shown side by side, also on phones. */
 .kind-tag {
   display: inline-block;

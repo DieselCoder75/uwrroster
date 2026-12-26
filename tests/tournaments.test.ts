@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Player } from '../src/players/model'
 import {
+  compareSelections,
   editorName,
   eventPlayer,
   withEventPosition,
@@ -366,5 +367,23 @@ describe('camps', () => {
   it('lists keepers first, then defenders and attackers', () => {
     const list = sortSide([byId.get('a1')!, byId.get('d1')!, byId.get('g1')!])
     expect(list.map((p) => p.id)).toEqual(['g1', 'd1', 'a1'])
+  })
+})
+
+describe('compareSelections', () => {
+  const main: Record<string, 'GK' | 'DEF' | 'ATT'> = { a: 'GK', b: 'DEF', c: 'ATT', d: 'ATT', e: 'DEF' }
+  const pos = (id: string) => main[id]
+
+  it('splits players into shared, moved and only in one version', () => {
+    const diff = compareSelections({ squad: ['a', 'b', 'c', 'd'], positions: { c: 'DEF' } }, { squad: ['a', 'b', 'c', 'e'], positions: {} }, pos)
+    expect([...diff.same]).toEqual(['a', 'b'])
+    expect([...diff.moved]).toEqual(['c'])
+    expect([...diff.onlyA]).toEqual(['d'])
+    expect([...diff.onlyB]).toEqual(['e'])
+  })
+
+  it('treats an event position equal to the main position as the same', () => {
+    const diff = compareSelections({ squad: ['b'], positions: { b: 'DEF' } }, { squad: ['b'], positions: {} }, pos)
+    expect([...diff.same]).toEqual(['b'])
   })
 })
