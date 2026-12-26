@@ -188,7 +188,7 @@ export function CampPage({ tour, players }: { tour: Tournament; players: Player[
         tag={[t('event.kind.camp'), formatRange(tour.startDate, tour.endDate, lang)].filter(Boolean).join(' · ')}
         title={tour.name}
         sub={tour.location}
-        count={tour.squad.length}
+        count={squad.length}
         countLabel={t('camp.participantsLabel')}
         actions={
           canCoach && (

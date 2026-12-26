@@ -1,4 +1,4 @@
-import { addDoc, arrayRemove, collection, doc, getDocs, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch } from 'firebase/firestore'
+import { addDoc, arrayRemove, collection, doc, getDocs, onSnapshot, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
 import { db } from '../firebase'
 import { POSITIONS, fullName, normalizePlayer, sortPlayers, type Player, type PlayerInput, type Position } from './model'
@@ -43,11 +43,45 @@ export async function savePlayer(teamId: string, id: string | null, input: Playe
   else await addDoc(playersCol(teamId), { ...data, createdAt: serverTimestamp() })
 }
 
-/** Deletes a player and takes them out of the team's tournament and camp squads, so squad counts stay right. */
+/**
+ * What to change in one event's document when a player is deleted: their place in the squad and in every
+ * selection version, their event position and number, and their sides in the camp pools. Null when the event
+ * doesn't mention them. Without this a deleted player would come back into the squad count when an older
+ * selection version is put in use.
+ */
+export function withoutPlayer(d: Record<string, unknown>, id: string): Record<string, unknown> | null {
+  const changes: Record<string, unknown> = {}
+  const list = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : [])
+  const map = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+  const dropKey = (m: Record<string, unknown>) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== id))
+
+  if (list(d.squad).includes(id)) changes.squad = arrayRemove(id)
+  if (id in map(d.positions)) changes.positions = dropKey(map(d.positions))
+  if (id in map(d.numbers)) changes.numbers = dropKey(map(d.numbers))
+  for (const [vid, raw] of Object.entries(map(d.squadVersions))) {
+    const v = map(raw)
+    if (list(v.squad).includes(id)) changes[`squadVersions.${vid}.squad`] = arrayRemove(id)
+    if (id in map(v.positions)) changes[`squadVersions.${vid}.positions`] = dropKey(map(v.positions))
+  }
+  const pools = list(d.pools)
+  if (pools.some((p) => list(map(p).blue).includes(id) || list(map(p).white).includes(id))) {
+    changes.pools = pools.map((p) => {
+      const pool = map(p)
+      return { ...pool, blue: list(pool.blue).filter((x) => x !== id), white: list(pool.white).filter((x) => x !== id) }
+    })
+  }
+  return Object.keys(changes).length > 0 ? changes : null
+}
+
+/** Deletes a player and takes them out of the team's events (squads, selection versions, camp pools). */
 export async function deletePlayer(teamId: string, id: string): Promise<void> {
-  const tournaments = await getDocs(query(collection(db, 'teams', teamId, 'tournaments'), where('squad', 'array-contains', id)))
+  // Every event is read: the player can be in a selection version that isn't in use, which a query can't find.
+  const tournaments = await getDocs(collection(db, 'teams', teamId, 'tournaments'))
   const batch = writeBatch(db)
-  tournaments.forEach((tour) => batch.update(tour.ref, { squad: arrayRemove(id), updatedAt: serverTimestamp() }))
+  tournaments.forEach((tour) => {
+    const changes = withoutPlayer(tour.data(), id)
+    if (changes) batch.update(tour.ref, { ...changes, updatedAt: serverTimestamp() })
+  })
   batch.delete(doc(playersCol(teamId), id))
   await batch.commit()
 }
