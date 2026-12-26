@@ -2192,6 +2192,18 @@ ul.tiles {
   flex-wrap: wrap;
 }
 
+/* Marking your own selection version done; other coaches' drafts stay hidden until both are done. */
+.ready-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.waiting-notice {
+  border-left-color: var(--tournament);
+}
+
 /* Comparing two selection versions: columns side by side (also on phones), differences or shared picks lit up. */
 .compare-bar {
   display: flex;

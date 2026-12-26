@@ -11,7 +11,7 @@ import { POSITIONS, fullName, matchesSearch, type Player, type Position } from '
 import { usePlayers } from '../players/store'
 import { ChipBody, PlayerChip, ZoneBox, autoScroll, collision, useDragSensors } from './dnd'
 import { NumbersEditor } from './NumbersEditor'
-import { editorOf, eventPlayer, findSquadVersion, squadNumberClashes, tournamentNumber, withEventPosition, type SquadVersion } from './model'
+import { editorOf, eventPlayer, findSquadVersion, visibleSquadVersions, squadNumberClashes, tournamentNumber, withEventPosition, type SquadVersion } from './model'
 import { saveSquadVersion, useTournament } from './store'
 import { SquadCompare, SquadVersionBar } from './SquadVersions'
 import { useTeam } from '../teams/TeamProvider'
@@ -92,8 +92,11 @@ export function SquadPage() {
   }
 
   // Each coach can keep their own version of the selection; the page shows and edits the one picked.
-  const version = findSquadVersion(tour, params.get('v'))
-  const compareWith = params.get('vs') ? findSquadVersion(tour, params.get('vs')) : null
+  // Another coach's draft stays hidden until both have marked their versions done.
+  const { visible, hidden } = visibleSquadVersions(tour, by?.email ?? null)
+  const shown = { ...tour, squadVersions: visible }
+  const version = findSquadVersion(shown, params.get('v'))
+  const compareWith = params.get('vs') ? findSquadVersion(shown, params.get('vs')) : null
   // Show the number each player wears in this tournament.
   const poolPlayers = players.players
   // Show the position each player plays in this event, which a coach can change by dragging between groups.
@@ -110,7 +113,7 @@ export function SquadPage() {
   const camp = tour.kind === 'camp'
 
   // Compare with the version in use, or from it with the newest other version.
-  const others = tour.squadVersions.filter((v) => v.id !== version.id)
+  const others = visible.filter((v) => v.id !== version.id)
   const compareDefault = (others.find((v) => v.id === tour.activeSquadVersion) ?? others[others.length - 1] ?? version).id
 
   function openVersion(changes: { v?: string; vs?: string | null }) {
@@ -259,6 +262,8 @@ export function SquadPage() {
         tid={tid}
         tour={tour}
         version={version}
+        visible={visible}
+        hidden={hidden}
         by={by}
         playerIds={new Set(usual.keys())}
         onOpen={(id) => openVersion({ v: id })}
@@ -268,7 +273,7 @@ export function SquadPage() {
 
       {compareWith ? (
         <SquadCompare
-          tour={tour}
+          tour={shown}
           players={poolPlayers}
           a={version}
           b={compareWith}
