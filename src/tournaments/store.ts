@@ -20,6 +20,7 @@ import {
   FIRST_VERSION,
   SLOTS,
   emptyLineup,
+  findSquadVersion,
   findVersion,
   nextVersionIndex,
   sortGames,
@@ -29,6 +30,7 @@ import {
   type GameInput,
   type Lineup,
   type LineupVersion,
+  type SquadVersion,
   type Tournament,
   type TournamentInput,
 } from './model'
@@ -43,7 +45,12 @@ const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typ
 
 function tournamentFromDoc(id: string, d: Record<string, unknown>): Tournament {
   const kind = d.kind === 'camp' ? 'camp' : 'tournament'
+  const squad = ids(d.squad)
+  const positions = positionMap(d.positions)
+  const activeSquadVersion = str(d.activeSquadVersion)
   return {
+    squadVersions: squadVersionsFrom(d, squad, positions, activeSquadVersion),
+    activeSquadVersion,
     id,
     kind,
     name: str(d.name),
@@ -51,11 +58,39 @@ function tournamentFromDoc(id: string, d: Record<string, unknown>): Tournament {
     startDate: str(d.startDate),
     endDate: str(d.endDate),
     squadSize: typeof d.squadSize === 'number' ? d.squadSize : DEFAULT_SQUAD_SIZE,
-    squad: ids(d.squad),
+    squad,
     numbers: numberMap(d.numbers),
-    positions: positionMap(d.positions),
+    positions,
     pools: poolsFrom(d.pools, kind),
   }
+}
+
+/**
+ * The event's selection versions. The squad and positions at the top of the document are the version in use
+ * (other writes, such as deleting a player, change only those), so they win over that version's stored copy.
+ * Events from before versions have their selection as the first version.
+ */
+function squadVersionsFrom(d: Record<string, unknown>, squad: string[], positions: Record<string, Position>, active: string): SquadVersion[] {
+  const raw = d.squadVersions && typeof d.squadVersions === 'object' ? (d.squadVersions as Record<string, unknown>) : {}
+  const list = Object.entries(raw)
+    .filter(([, v]) => v && typeof v === 'object')
+    .map(([id, v]): SquadVersion => {
+      const x = v as Record<string, unknown>
+      const inUse = id === active
+      return {
+        id,
+        index: typeof x.index === 'number' ? x.index : 0,
+        name: str(x.name),
+        squad: inUse ? squad : ids(x.squad),
+        positions: inUse ? positions : positionMap(x.positions),
+        createdBy: editorFrom(x.createdBy),
+        createdAt: millis(x.createdAt),
+        updatedBy: editorFrom(x.updatedBy),
+        updatedAt: millis(x.updatedAt),
+      }
+    })
+  if (list.some((v) => v.id === active)) return list.sort((a, b) => a.index - b.index)
+  return [{ id: FIRST_VERSION, index: 1, name: '', squad, positions, createdBy: null, createdAt: 0, updatedBy: null, updatedAt: 0 }]
 }
 
 function poolsFrom(v: unknown, kind: string): CampPool[] {
@@ -212,17 +247,88 @@ export function saveTournament(teamId: string, id: string | null, input: Tournam
   return { id: ref.id, saved: setDoc(ref, { ...data, createdAt: serverTimestamp() }) }
 }
 
-export function saveSquad(teamId: string, tid: string, squad: string[], numbers: Record<string, number>): Promise<void> {
-  return updateDoc(doc(tournamentsCol(teamId), tid), { squad, numbers, updatedAt: serverTimestamp() })
+/** The shirt numbers squad players wear in this event; they are shared by every selection version. */
+export function saveNumbers(teamId: string, tid: string, numbers: Record<string, number>): Promise<void> {
+  return updateDoc(doc(tournamentsCol(teamId), tid), { numbers, updatedAt: serverTimestamp() })
 }
 
-export function savePositions(teamId: string, tid: string, positions: Record<string, Position>): Promise<void> {
-  return updateDoc(doc(tournamentsCol(teamId), tid), { positions, updatedAt: serverTimestamp() })
+/** A selection version as stored. `by` is who is saving it now; null keeps the last editor as it was. */
+function squadVersionData(v: SquadVersion, by: Editor | null) {
+  return {
+    index: v.index,
+    name: v.name.trim(),
+    squad: v.squad,
+    positions: v.positions,
+    createdBy: v.createdBy,
+    createdAt: v.createdAt ? Timestamp.fromMillis(v.createdAt) : serverTimestamp(),
+    updatedBy: by ?? v.updatedBy,
+    updatedAt: by ? serverTimestamp() : v.updatedAt ? Timestamp.fromMillis(v.updatedAt) : null,
+  }
 }
 
-/** Squad and event positions in one write, when a player comes from the pool straight into a position. */
-export function saveSquadAndPositions(teamId: string, tid: string, squad: string[], positions: Record<string, Position>): Promise<void> {
-  return updateDoc(doc(tournamentsCol(teamId), tid), { squad, positions, updatedAt: serverTimestamp() })
+/**
+ * Applies changes to an event's selection versions. The squad and positions at the top always mirror the version
+ * in use, so games, camps and the playing load keep reading them, and an event from before versions gets its
+ * selection stored as the first version on its first change.
+ */
+function updateSelection(teamId: string, tid: string, tour: Tournament, changes: Record<string, unknown>, active: SquadVersion): Promise<void> {
+  const data: Record<string, unknown> = {}
+  if (!tour.squadVersions.some((v) => v.id === tour.activeSquadVersion)) {
+    const first = tour.squadVersions[0]
+    data[`squadVersions.${first.id}`] = squadVersionData(first, null)
+  }
+  return updateDoc(doc(tournamentsCol(teamId), tid), {
+    ...data,
+    ...changes,
+    activeSquadVersion: active.id,
+    squad: active.squad,
+    positions: active.positions,
+    updatedAt: serverTimestamp(),
+  })
+}
+
+/** Saves a changed selection version: its players, their event positions or its name. */
+export function saveSquadVersion(teamId: string, tid: string, tour: Tournament, version: SquadVersion, by: Editor | null): Promise<void> {
+  const active = findSquadVersion(tour, null)
+  return updateSelection(teamId, tid, tour, { [`squadVersions.${version.id}`]: squadVersionData(version, by) }, active.id === version.id ? version : active)
+}
+
+/**
+ * Adds a selection version, copied from `base` or empty. Unlike lineup versions it is not put in use, so one
+ * coach's draft never changes the selection the games use. Returns its id straight away (also offline).
+ */
+export function createSquadVersion(
+  teamId: string,
+  tid: string,
+  tour: Tournament,
+  base: SquadVersion | null,
+  name: string,
+  by: Editor | null,
+): { id: string; saved: Promise<void> } {
+  const id = doc(tournamentsCol(teamId)).id
+  const version: SquadVersion = {
+    id,
+    index: nextVersionIndex(tour.squadVersions),
+    name,
+    squad: base?.squad ?? [],
+    positions: base?.positions ?? {},
+    createdBy: by,
+    createdAt: 0,
+    updatedBy: null,
+    updatedAt: 0,
+  }
+  return { id, saved: updateSelection(teamId, tid, tour, { [`squadVersions.${id}`]: squadVersionData(version, by) }, findSquadVersion(tour, null)) }
+}
+
+/** Puts a selection version in use. The one in use until now keeps its players as they are at the top. */
+export function setActiveSquadVersion(teamId: string, tid: string, tour: Tournament, version: SquadVersion): Promise<void> {
+  const current = findSquadVersion(tour, null)
+  return updateSelection(teamId, tid, tour, { [`squadVersions.${current.id}`]: squadVersionData(current, null) }, version)
+}
+
+/** Removes a selection version that is not in use. */
+export function deleteSquadVersion(teamId: string, tid: string, tour: Tournament, version: SquadVersion): Promise<void> {
+  return updateSelection(teamId, tid, tour, { [`squadVersions.${version.id}`]: deleteField() }, findSquadVersion(tour, null))
 }
 
 export function savePools(teamId: string, tid: string, pools: CampPool[]): Promise<void> {

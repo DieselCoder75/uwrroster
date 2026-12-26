@@ -4,7 +4,7 @@ import { useI18n } from '../i18n'
 import { POSITIONS, duplicateNumbers, fullName, type Player, type Position } from '../players/model'
 import { whenSaved } from '../lib/online'
 import { eventPlayer } from './model'
-import { saveSquad } from './store'
+import { saveNumbers } from './store'
 import { useTeam } from '../teams/TeamProvider'
 
 type Props = {
@@ -15,6 +15,11 @@ type Props = {
   /** Positions used in this event only. */
   positions: Record<string, Position>
   onClose: () => void
+}
+
+function withoutIds(numbers: Record<string, number>, ids: string[]): Record<string, number> {
+  const drop = new Set(ids)
+  return Object.fromEntries(Object.entries(numbers).filter(([id]) => !drop.has(id)))
 }
 
 /** Edit the numbers squad players wear in this tournament only. */
@@ -50,11 +55,8 @@ export function NumbersEditor({ tournamentId, squad, numbers, positions, players
         if (n !== null && n !== p.number) overrides[p.id] = n
       }
       await whenSaved(
-        saveSquad(teamId,
-          tournamentId,
-          picked.map((p) => p.id),
-          overrides,
-        ),
+        // Only this selection's players are edited here; numbers set for players in other versions stay.
+        saveNumbers(teamId, tournamentId, { ...withoutIds(numbers, picked.map((p) => p.id)), ...overrides }),
       )
       onClose()
     } catch (e) {

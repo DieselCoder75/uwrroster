@@ -80,7 +80,7 @@ export function VersionBar({ tid, game, version, by, onOpen, write }: Props) {
       {sheet && (
         <VersionSheet
           mode={sheet}
-          game={game}
+          versions={game.versions}
           version={version}
           onClose={() => setSheet(null)}
           onSubmit={(name, base) => {
@@ -96,15 +96,20 @@ export function VersionBar({ tid, game, version, by, onOpen, write }: Props) {
   )
 }
 
-type SheetProps = {
+type Named = { id: string; index: number; name: string }
+
+type SheetProps<V extends Named> = {
   mode: 'new' | 'rename'
-  game: Game
-  version: LineupVersion
+  versions: V[]
+  version: V
+  /** Wording of the sheet; lineup versions by default. */
+  text?: { emptyBase: string }
   onClose: () => void
-  onSubmit: (name: string, base: LineupVersion | null) => void
+  onSubmit: (name: string, base: V | null) => void
 }
 
-function VersionSheet({ mode, game, version, onClose, onSubmit }: SheetProps) {
+/** Names a new version and picks what it starts from, or renames one. Shared by lineup and selection versions. */
+export function VersionSheet<V extends Named>({ mode, versions, version, text, onClose, onSubmit }: SheetProps<V>) {
   const { t } = useI18n()
   const [name, setName] = useState(mode === 'rename' ? version.name : '')
   // A new version starts from the one open on the page unless another (or none) is picked.
@@ -112,7 +117,7 @@ function VersionSheet({ mode, game, version, onClose, onSubmit }: SheetProps) {
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    onSubmit(name.trim(), game.versions.find((v) => v.id === baseId) ?? null)
+    onSubmit(name.trim(), versions.find((v) => v.id === baseId) ?? null)
   }
 
   return (
@@ -126,12 +131,12 @@ function VersionSheet({ mode, game, version, onClose, onSubmit }: SheetProps) {
           <label className="field">
             <span>{t('version.base')}</span>
             <select value={baseId} onChange={(e) => setBaseId(e.target.value)}>
-              {game.versions.map((v) => (
+              {versions.map((v) => (
                 <option key={v.id} value={v.id}>
                   {versionLabel(v)}
                 </option>
               ))}
-              <option value="">{t('version.empty')}</option>
+              <option value="">{text?.emptyBase ?? t('version.empty')}</option>
             </select>
           </label>
         )}

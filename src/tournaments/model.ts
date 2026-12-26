@@ -32,9 +32,13 @@ export type Tournament = {
   positions: Record<string, Position>
   /** Camps only: the pools, each split into two sides. */
   pools: CampPool[]
+  /** Coaches' versions of the player selection, oldest first. Always at least one; `squad` and `positions` are the one in use. */
+  squadVersions: SquadVersion[]
+  /** The selection version in use; empty for events from before selection versions. */
+  activeSquadVersion: string
 }
 
-export type TournamentInput = Omit<Tournament, 'id'>
+export type TournamentInput = Omit<Tournament, 'id' | 'squadVersions' | 'activeSquadVersion'>
 
 /** Who made a change: the coach's email and their name when the sign-in gives one. */
 export type Editor = { email: string; name: string }
@@ -52,6 +56,52 @@ export type LineupVersion = {
   createdAt: number
   updatedBy: Editor | null
   updatedAt: number
+}
+
+/** One coach's version of an event's player selection: who is picked, and their event-only positions. */
+export type SquadVersion = {
+  id: string
+  index: number
+  name: string
+  squad: string[]
+  positions: Record<string, Position>
+  createdBy: Editor | null
+  createdAt: number
+  updatedBy: Editor | null
+  updatedAt: number
+}
+
+/** The selection version with this id, or the one in use when there is none. */
+export function findSquadVersion(tour: Pick<Tournament, 'squadVersions' | 'activeSquadVersion'>, id: string | null): SquadVersion {
+  const list = tour.squadVersions
+  return list.find((v) => v.id === id) ?? list.find((v) => v.id === tour.activeSquadVersion) ?? list[0]
+}
+
+export type SelectionDiff = {
+  /** In both versions in the same position. */
+  same: Set<string>
+  /** In both versions, but playing another position in one of them. */
+  moved: Set<string>
+  onlyA: Set<string>
+  onlyB: Set<string>
+}
+
+/** How two selections differ. Positions are the players' positions in each version (event position or main position). */
+export function compareSelections(
+  a: Pick<SquadVersion, 'squad' | 'positions'>,
+  b: Pick<SquadVersion, 'squad' | 'positions'>,
+  mainPosition: (id: string) => Position | undefined,
+): SelectionDiff {
+  const inB = new Set(b.squad)
+  const inA = new Set(a.squad)
+  const diff: SelectionDiff = { same: new Set(), moved: new Set(), onlyA: new Set(), onlyB: new Set() }
+  for (const id of a.squad) {
+    if (!inB.has(id)) diff.onlyA.add(id)
+    else if ((a.positions[id] ?? mainPosition(id)) === (b.positions[id] ?? mainPosition(id))) diff.same.add(id)
+    else diff.moved.add(id)
+  }
+  for (const id of b.squad) if (!inA.has(id)) diff.onlyB.add(id)
+  return diff
 }
 
 export type Game = {
