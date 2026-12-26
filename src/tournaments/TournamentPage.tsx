@@ -133,7 +133,7 @@ export function TournamentPage() {
               </span>
             </h2>
             {canCoach && (
-              <Link to={`/tournaments/${tid}/squad`} className="btn btn-small">
+              <Link to={`/tournaments/${tid}/squad`} className="btn btn-small btn-primary">
                 {t('squad.edit')}
               </Link>
             )}

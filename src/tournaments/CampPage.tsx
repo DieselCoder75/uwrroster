@@ -208,7 +208,7 @@ export function CampPage({ tour, players }: { tour: Tournament; players: Player[
         <span className="grow" />
         {canCoach && (
           <>
-            <Link to={`/tournaments/${tid}/squad`} className="btn btn-small">
+            <Link to={`/tournaments/${tid}/squad`} className="btn btn-small btn-primary">
               {t('camp.pickPlayers')}
             </Link>
             <button className="btn btn-small btn-primary" onClick={onSplitRest} disabled={!anyRest}>
