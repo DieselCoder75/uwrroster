@@ -434,7 +434,9 @@ a {
 }
 
 .hero-text {
-  min-width: 0;
+  /* Basis 0 lets a long title wrap onto a second line, so the count and buttons keep their place on the right. */
+  flex: 1 1 0;
+  min-width: min(100%, 280px);
   max-width: 100%;
 }
 
@@ -488,6 +490,7 @@ a {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  margin-left: auto;
   gap: 16px;
   text-align: right;
 }
