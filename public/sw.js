@@ -1,6 +1,6 @@
 // Keeps the app itself on the device so it opens without a connection (e.g. at the pool).
 // Data is cached separately by Firestore; this only caches our own files.
-const CACHE = 'uwr-roster-v1'
+const CACHE = 'uwr-roster-v2'
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png']
 
 self.addEventListener('install', (event) => {
